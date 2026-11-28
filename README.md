@@ -17,7 +17,7 @@ A public roadmap with voting for [Payload](https://payloadcms.com) 3.
 
 ## On its own, and with others
 
-**On its own.** Roadmap needs an auth collection whose accounts vote (`users` by default). Subjects, extra votes, notices and the catalog are optional, and each reads your own collections or functions, not another plugin.
+**On its own.** Roadmap needs an auth collection whose accounts vote (`users` by default). Subjects, extra votes, notices and the catalog are optional, and each reads your own collections or functions. No other plugin is involved.
 
 **Needs.** Payload `^3.60.0` as a peer dependency. No other EXTANT APE plugin is required.
 
