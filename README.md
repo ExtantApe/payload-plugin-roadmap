@@ -17,13 +17,17 @@ A public roadmap with voting for [Payload](https://payloadcms.com) 3.
 
 ## On its own, and with others
 
-**On its own.** Roadmap needs an auth collection whose accounts vote (`users` by default). Subjects, extra votes, notices and the catalog are optional, and each reads your own collections or functions, not another plugin.
+**On its own.** Roadmap needs an auth collection whose accounts vote (`users` by default). Subjects, extra votes, notices and the catalog are optional, and each reads your own collections or functions. No other plugin is involved.
+
+**Needs.** Payload `^3.60.0` as a peer dependency. No other EXTANT APE plugin is required.
 
 **Works with:**
 
 - **Docs** (`@extantape/payload-plugin-docs`): with `catalog: { docs: true }`, the catalog registers itself at `config.custom.docsSources` and calls Docs' `onFeatureChange` when an entry changes, so every feature gets a docs page. No import either way, and without Docs it does nothing. See [Features catalog](#features-catalog).
 - **Membership** (`@extantape/payload-plugin-membership`): your `allocation.earned` function can count votes members have earned. There's no adapter for this. It's your own code.
 - **Multi-tenant** (`@payloadcms/plugin-multi-tenant`): list `roadmap-items` and `roadmap-votes` in it and set `scopeField: 'tenant'`, and each site has its own roadmap.
+
+**Color Theory.** None needed. It has no screens of its own, and its collections use Payload's standard admin, which takes Color Theory's admin colors when its `applyToAdmin` option is on.
 
 **Family.** Roadmap is in the Patronage family, with Membership, Sponsors, Backing, Credits and Printify. Docs is in a different family (Library), so that pairing is "works with". The families are a working draft that may change.
 
