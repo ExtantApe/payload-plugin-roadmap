@@ -183,6 +183,8 @@ await mergeItems(payload, { from, into })                        // same as sett
 
 Votes and new items are inserted outside a transaction so that concurrent duplicates fail cleanly on the unique index and resolve to the existing record.
 
+The plugin's own nested writes (recounts, merges, adopting child items) run on a child of the request you pass in. It shares your user and transaction and has its own `context`, so the flag that tells the plugin's hooks to stand aside stays on that child. Your request's `context` is the same afterwards, and in a bulk edit that runs items side by side on one request, each item still runs its own merge and adoption. This works the same for REST requests. Tested on MongoDB only, with Payload 3.70.0 and 3.92.1.
+
 Each placement of extra votes takes the voter's next numbered slot, stored in the votes' `slot` field under a unique index. Of two placements that read the same balance, only one saves; the other reads again and either places on what's left or is refused. After saving, the balance is checked once more, and a placement that would overspend is undone. On MongoDB the index is `{ slot: 1 }`, unique and sparse (Payload builds it with `ensureIndexes`; a site that builds indexes by hand needs `db['<votes slug>'].createIndex({ slot: 1 }, { unique: true, sparse: true })`). Sparse skips votes with no `slot` but not a stored `null`, so the plugin never stores a null or empty slot. On Postgres or SQLite, the new `slot` column needs a migration.
 
 ## License
