@@ -1,6 +1,16 @@
 import { mongooseAdapter } from '@payloadcms/db-mongodb'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
-import { buildConfig, createLocalReq, getPayload, type CollectionConfig, type Config, type Payload, type PayloadRequest } from 'payload'
+import {
+  buildConfig,
+  createLocalReq,
+  getPayload,
+  handleEndpoints,
+  type CollectionConfig,
+  type Config,
+  type Payload,
+  type PayloadRequest,
+  type SanitizedConfig,
+} from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { castVote, mergeItems, recountVotes, requestItem, roadmapPlugin } from '../src/index.js'
@@ -17,6 +27,7 @@ const HOLD_MS = 10_000
 
 let mongo: MongoMemoryReplSet
 let payload: Payload
+let config: SanitizedConfig
 let curator: Doc
 let voters: Doc[]
 
@@ -87,17 +98,16 @@ const addProbe = (config: Config): Config => ({
 
 beforeAll(async () => {
   mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } })
-  payload = await getPayload({
-    key: DB,
-    config: await buildConfig({
-      secret: 'test-secret-not-for-production',
-      telemetry: false,
-      typescript: { autoGenerate: false },
-      db: mongooseAdapter({ url: mongo.getUri(DB), ensureIndexes: true }),
-      collections: [{ slug: 'users', auth: true, fields: [{ name: 'role', type: 'text' }] }],
-      plugins: [roadmapPlugin({ access: { manage: ({ req }) => (req.user as Doc | null)?.role === 'curator' } }), addProbe],
-    }),
+  config = await buildConfig({
+    secret: 'test-secret-not-for-production',
+    telemetry: false,
+    typescript: { autoGenerate: false },
+    db: mongooseAdapter({ url: mongo.getUri(DB), ensureIndexes: true }),
+    collections: [{ slug: 'users', auth: true, fields: [{ name: 'role', type: 'text' }] }],
+    serverURL: 'http://localhost:3000',
+    plugins: [roadmapPlugin({ access: { manage: ({ req }) => (req.user as Doc | null)?.role === 'curator' } }), addProbe],
   })
+  payload = await getPayload({ key: DB, config })
   // Build every collection and index before the first transaction, as a site's start does.
   const models = (payload.db as unknown as { collections: Record<string, { ensureIndexes: () => Promise<unknown> }> }).collections
   for (const m of Object.values(models)) await m.ensureIndexes()
@@ -132,6 +142,58 @@ describe('childReq', () => {
     expect(child.context).toEqual({ caller: 'site', roadmapInternal: true, extra: 1 })
     expect(req.context).toEqual({ caller: 'site' })
   })
+})
+
+describe('childReq over a REST request', () => {
+  it('reads headers and calls methods on a real Request, and keeps context changes to itself', async () => {
+    const request = new Request('http://localhost:3000/api/roadmap-votes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-made-up': 'yes' },
+      body: JSON.stringify({ note: 'Made-up body' }),
+    })
+    const req = Object.assign(request, { context: { caller: 'rest' }, payload }) as unknown as PayloadRequest
+    const child = childReq(req)
+    expect(child.headers.get('x-made-up')).toBe('yes')
+    expect(child.method).toBe('POST')
+    expect(await (child as unknown as Request).clone().json()).toEqual({ note: 'Made-up body' })
+    // Payload's own local request reads the headers of the request it is given.
+    const local = await createLocalReq({ context: { roadmapInternal: true }, req: child }, payload)
+    expect(local.headers.get('content-type')).toBe('application/json')
+    expect(child.context).toEqual({ caller: 'rest', roadmapInternal: true })
+    expect(req.context).toEqual({ caller: 'rest' })
+  })
+})
+
+/** A REST call through Payload's own handler, so `req` is a real Request as on a site. */
+const rest = async (method: string, path: string, body?: unknown, token?: string) => {
+  const res = await handleEndpoints({
+    config: Promise.resolve(config),
+    payloadInstanceCacheKey: DB,
+    request: new Request(`http://localhost:3000/api${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `JWT ${token}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }),
+  } as never)
+  return { status: res.status, body: (await res.json()) as Doc }
+}
+/** Signs in through the users collection's REST endpoint and returns the token. */
+const USERS = 'users'
+const login = async (email: string) => (await rest('POST', `/${USERS}/login`, { email, password: PASSWORD })).body.token as string
+
+describe('REST calls that run the plugin’s nested writes', () => {
+  it('a voter’s vote is counted and a curator’s merge completes', async () => {
+    const [voted, from, into] = [await item('Made-up REST vote'), await item('Made-up REST from'), await item('Made-up REST into')]
+    const vote = await rest('POST', '/roadmap-votes', { item: voted }, await login('r1@example.com'))
+    expect(vote.status).toBe(201)
+    expect(await getItem(voted)).toMatchObject({ voteCount: 1 })
+
+    await castVote(payload, { item: from, user: String(voters[1]!.id) })
+    const merge = await rest('PATCH', `/roadmap-items/${from}?depth=0`, { mergedInto: into }, await login('curator@example.com'))
+    expect(merge.status).toBe(200)
+    expect(await getItem(from)).toMatchObject({ hidden: true, voteCount: 0 })
+    expect(await getItem(into)).toMatchObject({ voteCount: 1 })
+  }, 60_000)
 })
 
 describe('the plugin’s nested writes on a caller’s request', () => {
