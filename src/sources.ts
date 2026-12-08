@@ -1,6 +1,7 @@
 import type { CollectionSlug, Payload } from 'payload'
 
 import { optionsOf, RoadmapError } from './api'
+import { internalCall } from './request'
 import type { ItemSourceConfig, SourceItem } from './types'
 
 export type SyncResult = { created: number; updated: number; gone: number; errors: { externalId: string; message: string }[] }
@@ -41,14 +42,14 @@ const syncOne = async (payload: Payload, cfg: ItemSourceConfig) => {
     const shared = { title: s.title, summary: s.description ?? '', sourceVotes: votes, voteCount: votes, sourceGone: false }
     if (have) {
       // Only the source's fields: stage, curator notes, hidden and the rest stay as they are.
-      await payload.update({ collection: items, id: have.id, data: shared as never, overrideAccess: true, context: { roadmapInternal: true } })
+      await payload.update({ collection: items, id: have.id, data: shared as never, overrideAccess: true, ...internalCall() })
       result.updated++
     } else {
       await payload.create({
         collection: items,
         data: { ...shared, board: cfg.board, stage, slug: slugFor(key, s.externalId), sourceKey: key, externalId: s.externalId, ...(opts.scopeField && cfg.scope ? { [opts.scopeField]: cfg.scope } : {}) } as never,
         overrideAccess: true,
-        context: { roadmapInternal: true },
+        ...internalCall(),
       })
       result.created++
     }
@@ -60,7 +61,7 @@ const syncOne = async (payload: Payload, cfg: ItemSourceConfig) => {
   // Never deleted: a curator may have edited it. Marked, so the site can say the source dropped it.
   for (const [externalId, have] of known)
     if (!seen.has(externalId) && !have.sourceGone) {
-      await payload.update({ collection: items, id: have.id, data: { sourceGone: true } as never, overrideAccess: true, context: { roadmapInternal: true } })
+      await payload.update({ collection: items, id: have.id, data: { sourceGone: true } as never, overrideAccess: true, ...internalCall() })
       result.gone++
     }
   return result

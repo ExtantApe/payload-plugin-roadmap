@@ -1,5 +1,6 @@
 import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload'
 
+import { internalCall } from './request'
 import type { ResolvedRoadmapOptions } from './types'
 
 /**
@@ -79,8 +80,7 @@ export async function recountVotes(payload: Payload, item: string, req?: Payload
     id: item,
     data: { voteCount, voterCount } as never,
     overrideAccess: true,
-    context: { roadmapInternal: true },
-    req,
+    ...internalCall(req),
   })
   return voteCount
 }
@@ -324,7 +324,7 @@ export async function mergeItems(payload: Payload, args: { from: string; into: s
   )
   for (const v of await find({ item: { equals: args.from } })) {
     if (v.ballot === FREE_BALLOT && freeOnTarget.has(idOf(v.user))) {
-      await payload.delete({ collection: opts.slugs.votes as CollectionSlug, id: v.id, overrideAccess: true, context: { roadmapInternal: true }, req })
+      await payload.delete({ collection: opts.slugs.votes as CollectionSlug, id: v.id, overrideAccess: true, ...internalCall(req) })
       continue
     }
     await payload.update({
@@ -340,16 +340,14 @@ export async function mergeItems(payload: Payload, args: { from: string; into: s
     where: { parent: { equals: args.from } },
     data: { parent: args.into } as never,
     overrideAccess: true,
-    context: { roadmapInternal: true },
-    req,
+    ...internalCall(req),
   })
   await payload.update({
     collection: opts.slugs.items as CollectionSlug,
     id: args.from,
     data: { hidden: true, mergedInto: args.into } as never,
     overrideAccess: true,
-    context: { roadmapInternal: true },
-    req,
+    ...internalCall(req),
   })
   await recountVotes(payload, args.from, req)
   return recountVotes(payload, args.into, req)

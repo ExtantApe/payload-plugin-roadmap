@@ -2,6 +2,7 @@ import { APIError, type Access, type CollectionConfig, type CollectionSlug, type
 
 import { FREE_BALLOT, SOURCE_ITEM_MESSAGE, idOf, itemKey, mergeItems, recountVotes, releases, slugify, unlocksAt } from './api'
 import { catalogItemFields } from './catalog'
+import { internalCall } from './request'
 import type { ResolvedRoadmapOptions } from './types'
 
 /**
@@ -207,8 +208,7 @@ export const itemsCollection = (opts: ResolvedRoadmapOptions): CollectionConfig 
             },
             data: { parent: doc.id } as never,
             overrideAccess: true,
-            context: { roadmapInternal: true },
-            req,
+            ...internalCall(req),
           })
           return doc
         },

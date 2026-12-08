@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Give internal calls their own request context. The plugin's nested writes (recounting votes, merging items, adopting child items, syncing item sources) now run on a child request that shares the caller's user, transaction and data loader but has its own `context`. Before, Payload left `roadmapInternal: true` on the caller's request after the first nested write. In a bulk edit, where Payload runs the items side by side on one request, a sibling item could then skip its own merge or adoption, and any later hook on that request saw the flag. Nothing else changes.
+- Tested: 64 tests pass (3 new, real Payload on an in-memory MongoDB replica set, made-up data). A curator's bulk merge of two items on one request, with one item held open by a gate until the other has run: the second never sees the flag, both items move their votes, hide and point at the target, and the target's count covers all four votes. `mergeItems` and `recountVotes` leave the caller's `context` as it was. `childReq` shares the user and transaction and keeps its context to itself. The first two failed before the change. The new file passed 5 runs in 5.
+- Not tested: Postgres and SQLite; a bulk edit through the admin UI or REST (only the Local API with a curator's request); the adoption hook in a bulk edit (it uses the same helper as the merge); bulk edits of more than two items.
+
 ## 0.5.1 (2026-11-26)
 
 - Security fix: catalog links could send readers to another site. The `href` check only looked for a leading `/` or `https://`, so `//evil.example` and `/\evil.example` passed as site paths, and browsers open both as links to that host (a tab or newline between the slashes works too, since browsers strip them). A site path now starts with one `/` and has no backslash, space or control character, and an https link must parse with a host and no user name or password. The same check runs when the catalog is read, so links saved before this release are dropped from `getCatalog()`, and the docs source keeps only clean site paths. `isSitePath`, `isHttpsLink` and `isSafeLink` are exported for sites that render links of their own.

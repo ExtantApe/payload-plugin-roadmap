@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-08: internal calls get their own request context (K892)
+
+- **Promise:** the plugin's own nested writes tell its hooks to stand aside without changing what the caller's request carries, and every item in a bulk edit runs its own merge and adoption hooks.
+- **Gap found:** nested writes passed `context: { roadmapInternal: true }` with the caller's `req`. Payload merges that into the request it's given and leaves it there, so the flag stayed on the caller's request, and a bulk edit's items, which share one request, could inherit it from a sibling. No test passed a request into a bulk edit or checked the request afterwards.
+- **Added:** `test/request.test.ts`, on real Payload and an in-memory MongoDB replica set. A curator's bulk merge of two items on one request, with a promise gate holding the first item open after its merge until the second has finished: the second sees no flag in either hook, both merges complete, and the request's context is unchanged. `mergeItems` and `recountVotes` with a caller's request leave its context as it was. A unit check that `childReq` shares user and transaction and keeps context changes to itself. The first two failed on the old code (the sibling saw `roadmapInternal: true` and the caller's context kept it).
+- **Skipped:** a separate bulk test for the adoption hook and the item source sync. They call the same `internalCall` helper, and the sync passes no request, so Payload makes a fresh one per call either way.
+- **Not tested:** Postgres and SQLite, REST and admin bulk edits, more than two items at once.
+
 ## 2026-11-26: catalog links could point off the site (K805)
 
 - **Promise:** catalog links go only to a path on the site or an https link.
