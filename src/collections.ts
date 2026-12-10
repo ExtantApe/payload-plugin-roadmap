@@ -185,6 +185,7 @@ export const itemsCollection = (opts: ResolvedRoadmapOptions): CollectionConfig 
           if (doc.mergedInto && !previousDoc?.mergedInto)
             await mergeItems(req.payload, { from: doc.id, into: idOf(doc.mergedInto), req })
           else if (releases(opts, doc.stage) && !releases(opts, previousDoc?.stage))
+            // whitehat-allow context-on-shared-req: passes no context, so nothing is merged into the caller's context; the votes collection has no hook that reads roadmapInternal.
             await req.payload.update({
               collection: opts.slugs.votes as CollectionSlug,
               where: { and: [{ item: { equals: doc.id } }, { kept: { equals: true } }] },
